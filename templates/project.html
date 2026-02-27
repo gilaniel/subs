@@ -1,0 +1,2345 @@
+{% extends "base.html" %}
+
+{% block title %}Project — Subtitle Dashboard{% endblock %}
+
+{% block content %}
+<div id="project-app" data-project-id="{{ project_id }}" x-data="projectPage()" x-init="loadProject()">
+    <!-- Header -->
+    <div class="flex items-center gap-4 mb-8">
+        <a href="/" class="p-2 hover:bg-dark-800 rounded-xl transition-colors">
+            <svg class="w-6 h-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+        </a>
+        <div class="flex-1">
+            <h1 class="text-3xl font-bold text-white" x-text="project?.name || 'Loading...'"></h1>
+            <p class="text-gray-400 font-mono text-sm mt-1" x-text="project?.folder_path || ''"></p>
+        </div>
+        <button @click="scanInbox()" :disabled="scanning"
+            class="px-5 py-2.5 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-400 hover:to-primary-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-xl shadow-lg shadow-primary-500/25 hover:shadow-primary-500/40 transition-all duration-200 flex items-center gap-2">
+            <svg class="w-5 h-5" :class="{'animate-spin': scanning}" fill="none" stroke="currentColor"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span x-text="scanning ? 'Scanning...' : 'Scan Inbox'"></span>
+        </button>
+    </div>
+
+    <!-- Status Filter -->
+    <div class="flex gap-2 mb-6">
+        <button @click="statusFilter = null"
+            :class="statusFilter === null ? 'bg-primary-500/20 border-primary-500/50 text-primary-400' : 'bg-dark-800 border-gray-700 text-gray-400 hover:border-gray-600'"
+            class="px-4 py-2 rounded-xl border text-sm font-medium transition-all">
+            All <span x-show="videos.length" class="ml-1 opacity-70" x-text="'(' + videos.length + ')'"></span>
+        </button>
+        <template x-for="status in ['new', 'processing', 'done', 'error']" :key="status">
+            <button @click="statusFilter = status"
+                :class="statusFilter === status ? getStatusButtonClass(status) : 'bg-dark-800 border-gray-700 text-gray-400 hover:border-gray-600'"
+                class="px-4 py-2 rounded-xl border text-sm font-medium transition-all capitalize">
+                <span x-text="getStatusLabel(status)"></span>
+                <span class="ml-1 opacity-70"
+                    x-text="'(' + videos.filter(v => v.status === status).length + ')'"></span>
+            </button>
+        </template>
+    </div>
+
+    <!-- Videos Table -->
+    <div class="bg-dark-900/50 border border-gray-800 rounded-2xl overflow-visible">
+        <table class="w-full">
+            <thead class="bg-dark-800/50">
+                <tr>
+                    <th class="px-6 py-4 text-left text-sm font-semibold text-gray-300">File</th>
+                    <th class="py-4 text-center text-sm font-semibold text-gray-300 w-10" title="Scenario">
+                        <svg class="w-4 h-4 text-gray-500 mx-auto" fill="none" stroke="currentColor"
+                            viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                    </th>
+                    <th class="px-4 py-4 text-left text-sm font-semibold text-gray-300 w-24">Duration</th>
+                    <th class="px-4 py-4 text-left text-sm font-semibold text-gray-300 w-24">Codec</th>
+                    <th class="px-4 py-4 text-left text-sm font-semibold text-gray-300 w-28">Resolution</th>
+                    <th class="px-6 py-4 text-left text-sm font-semibold text-gray-300 w-32">Status</th>
+                    <th class="px-6 py-4 text-left text-sm font-semibold text-gray-300 w-24">Lang</th>
+                    <th class="px-6 py-4 text-right text-sm font-semibold text-gray-300 w-56">Actions</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-800">
+                <template x-for="video in filteredVideos" :key="video.id">
+                    <tr class="hover:bg-dark-800/30 transition-colors">
+                        <td class="px-6 py-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 bg-dark-700 rounded-lg flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor"
+                                        viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <p class="font-medium text-white hover:text-primary-400 cursor-pointer transition-colors"
+                                        x-text="video.filename" @click="openPlayer(video)"></p>
+                                    <p class="text-xs text-gray-500" x-text="video.relative_path"></p>
+                                </div>
+                            </div>
+                        </td>
+                        <!-- Scenario icon cell -->
+                        <td class="py-4 text-center">
+                            <button @click="video.scenario_path ? clearScenario(video) : setScenario(video)"
+                                :title="video.scenario_path ? video.scenario_path.split(/[\\/\\\\]/).pop() + ' (click to clear)' : 'Attach scenario'"
+                                class="transition-colors"
+                                :class="video.scenario_path ? 'text-emerald-400 hover:text-red-400' : 'text-gray-600 hover:text-emerald-400'">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                            </button>
+                        </td>
+                        <td class="px-4 py-4 text-sm text-gray-400" x-text="formatDuration(video.duration)"></td>
+                        <td class="px-4 py-4 text-sm text-gray-400"
+                            x-text="video.codec ? video.codec.toUpperCase() : '—'"></td>
+                        <td class="px-4 py-4 text-sm text-gray-400"
+                            x-text="video.width && video.height ? video.width + '×' + video.height : '—'"></td>
+                        <td class="px-6 py-4">
+                            <span
+                                :class="video.status === 'done' && video.proof_status === 'approved' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : getStatusBadgeClass(video.status)"
+                                class="px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap"
+                                :title="video.status === 'error' && video.error_message ? video.error_message : ''">
+                                <span
+                                    x-text="video.status === 'done' && video.proof_status === 'approved' ? '✓ Approved' : getStatusLabel(video.status)"></span>
+                            </span>
+                        </td>
+                        <td class="px-6 py-4">
+                            <select x-model="video.language" @change="updateLanguage(video)"
+                                class="bg-dark-800 border border-gray-700 rounded-lg px-3 py-1.5 text-sm text-white focus:border-primary-500 focus:outline-none">
+                                <option value="ru">RU</option>
+                                <option value="en">EN</option>
+                                <option value="fr">FR</option>
+                            </select>
+                        </td>
+                        </td>
+                        <td class="px-6 py-4">
+                            <div class="flex items-center justify-end gap-2">
+
+                                <!-- NEW / ERROR: Process button -->
+                                <button @click="processVideo(video)"
+                                    x-show="video.status === 'new' || video.status === 'error'"
+                                    class="px-3 py-1.5 bg-primary-500/20 hover:bg-primary-500/30 text-primary-400 rounded-lg text-sm font-medium transition-colors">
+                                    Process
+                                </button>
+
+                                <!-- PROCESSING: spinner -->
+                                <span x-show="video.status === 'processing'"
+                                    class="flex items-center gap-2 text-yellow-400 text-sm">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor"
+                                            stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor"
+                                            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z">
+                                        </path>
+                                    </svg>
+                                    Processing
+                                    <button @click="resetVideo(video)"
+                                        class="ml-2 px-2 py-0.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded text-xs transition-colors"
+                                        title="Reset status to 'New'">
+                                        Reset
+                                    </button>
+                                </span>
+
+                                <!-- ERROR: error text -->
+                                <span x-show="video.status === 'error'" class="text-red-400 text-xs ml-1"
+                                    x-text="video.error_message ? '(' + video.error_message.substring(0, 30) + ')' : ''"></span>
+
+
+                                <!-- DONE: SOURCE + EXPORT dropdowns -->
+                                <template x-if="video.status === 'done'">
+                                    <div class="flex gap-2">
+
+                                        <!-- ═══ SOURCE dropdown (Transcript + AI Proof) ═══ -->
+                                        <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                                            <button @click="open = !open"
+                                                class="px-3 py-1.5 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-400 rounded-lg text-sm font-medium transition-colors flex items-center gap-1">
+                                                SOURCE
+                                                <svg class="w-3 h-3 transition-transform" :class="{'rotate-180': open}"
+                                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                                        stroke-width="2" d="M19 9l-7 7-7-7" />
+                                                </svg>
+                                            </button>
+                                            <div x-show="open" x-transition.opacity.duration.100ms
+                                                class="absolute right-0 mt-2 w-56 bg-dark-800 border border-gray-700 rounded-xl shadow-xl shadow-black/50 z-30 py-1">
+
+                                                <!-- Transcript row -->
+                                                <div
+                                                    class="flex items-center justify-between px-4 py-2 hover:bg-dark-700 transition-colors group">
+                                                    <span class="text-sm text-cyan-400 font-medium">Transcript</span>
+                                                    <div class="flex items-center gap-1">
+                                                        <!-- Refresh: reprocess Sonix -->
+                                                        <button x-show="video.proof_status !== 'approved'"
+                                                            @click.stop="processVideo(video); open = false"
+                                                            class="p-1 rounded hover:bg-dark-600 text-gray-500 hover:text-yellow-400 transition-colors"
+                                                            title="Reprocess (Sonix)">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                                viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round"
+                                                                    stroke-width="2"
+                                                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                            </svg>
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div class="border-t border-gray-700 my-1"></div>
+
+                                                <!-- AI Proof row -->
+                                                <div
+                                                    class="flex items-center justify-between px-4 py-2 hover:bg-dark-700 transition-colors">
+                                                    <!-- In progress: progress bar -->
+                                                    <div x-show="isVerifyInProgress(video.verify_status)"
+                                                        class="flex-1 min-w-0">
+                                                        <div
+                                                            class="flex items-center justify-between text-xs text-violet-400 mb-1">
+                                                            <span x-text="getVerifyLabel(video.verify_status)"></span>
+                                                            <span x-text="getVerifyEta(video.verify_status)"></span>
+                                                        </div>
+                                                        <div
+                                                            class="w-full h-1.5 bg-dark-900 rounded-full overflow-hidden">
+                                                            <div class="h-full bg-gradient-to-r from-violet-600 to-violet-400 rounded-full transition-all duration-1000 ease-out"
+                                                                :style="'width:' + getVerifyPercent(video.verify_status) + '%'">
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <!-- Done -->
+                                                    <span x-show="video.verify_status === 'done'"
+                                                        class="text-sm text-green-400 font-medium flex items-center gap-1">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                            viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2" d="M5 13l4 4L19 7" />
+                                                        </svg>
+                                                        AI Proof
+                                                    </span>
+                                                    <!-- Error -->
+                                                    <span x-show="video.verify_status === 'error'"
+                                                        class="text-sm text-red-400 font-medium flex items-center gap-1 cursor-help"
+                                                        :title="video.verify_error || 'Verification error'">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                            viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                                        </svg>
+                                                        AI Proof
+                                                    </span>
+                                                    <!-- Not started -->
+                                                    <span
+                                                        x-show="!video.verify_status || video.verify_status === 'idle'"
+                                                        class="text-sm text-gray-500 font-medium">AI Proof</span>
+
+                                                    <!-- Action icons -->
+                                                    <div class="flex items-center gap-1">
+                                                        <!-- Done: ↻ re-verify icon -->
+                                                        <button
+                                                            x-show="video.verify_status === 'done' && video.proof_status !== 'approved'"
+                                                            @click.stop="verifyVideo(video); open = false"
+                                                            class="p-1 rounded hover:bg-dark-600 text-gray-500 hover:text-violet-400 transition-colors"
+                                                            title="Re-verify (AI)">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                                viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round"
+                                                                    stroke-width="2"
+                                                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                            </svg>
+                                                        </button>
+                                                        <!-- Done: 🔧 Range re-verify -->
+                                                        <button
+                                                            x-show="video.verify_status === 'done' && video.proof_status !== 'approved'"
+                                                            @click.stop="reverifyVideoId = video.id; reverifyRanges = [{ from: '', to: '' }]; reverifyModal = true; open = false"
+                                                            class="p-1 rounded hover:bg-dark-600 text-gray-500 hover:text-amber-400 transition-colors"
+                                                            title="Re-verify time range">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                                viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round"
+                                                                    stroke-width="2"
+                                                                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                                            </svg>
+                                                        </button>
+                                                        <!-- Error: Retry button -->
+                                                        <button
+                                                            x-show="video.verify_status === 'error' && video.proof_status !== 'approved'"
+                                                            @click.stop="verifyVideo(video); open = false"
+                                                            class="px-2 py-0.5 rounded text-xs font-medium bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors"
+                                                            title="Retry failed verification">
+                                                            Retry
+                                                        </button>
+                                                        <!-- Error with split issue: Force Retry -->
+                                                        <button
+                                                            x-show="video.verify_status === 'error' && video.proof_status !== 'approved' && video.verify_error && (video.verify_error.includes('pause') || video.verify_error.includes('split'))"
+                                                            @click.stop="verifyVideo(video, true); open = false"
+                                                            class="px-2 py-0.5 rounded text-xs font-medium bg-amber-500/20 text-amber-400 hover:bg-amber-500/30 transition-colors"
+                                                            title="Force retry with relaxed split rules (1s pause, then max gap)">
+                                                            ⚡ Force
+                                                        </button>
+                                                        <!-- Not started: Verify -->
+                                                        <button
+                                                            x-show="(!video.verify_status || video.verify_status === 'idle') && video.proof_status !== 'approved'"
+                                                            @click.stop="verifyVideo(video); open = false"
+                                                            class="px-2 py-0.5 rounded text-xs font-medium bg-violet-500/20 text-violet-400 hover:bg-violet-500/30 transition-colors"
+                                                            title="Start AI verification">
+                                                            Verify
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div class="border-t border-gray-700 my-1"></div>
+
+                                                <!-- Manual Proof row -->
+                                                <div
+                                                    class="flex items-center justify-between px-4 py-2 hover:bg-dark-700 transition-colors">
+                                                    <!-- Status badge -->
+                                                    <span x-show="video.proof_status === 'approved'"
+                                                        class="text-sm text-green-400 font-medium flex items-center gap-1">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                            viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2" d="M5 13l4 4L19 7" />
+                                                        </svg>
+                                                        Proofed
+                                                        <span class="text-xs text-gray-500"
+                                                            x-show="video.proof_edit_count > 0"
+                                                            x-text="'(' + video.proof_edit_count + ')'"></span>
+                                                    </span>
+                                                    <span x-show="video.proof_status === 'in_progress'"
+                                                        class="text-sm text-amber-400 font-medium flex items-center gap-1">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                            viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2"
+                                                                d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                                        </svg>
+                                                        Proofing
+                                                        <span class="text-xs text-gray-500"
+                                                            x-text="'(' + video.proof_edit_count + ')'"></span>
+                                                    </span>
+                                                    <span
+                                                        x-show="!video.proof_status || video.proof_status === 'not_started'"
+                                                        class="text-sm text-gray-500 font-medium">Manual Proof</span>
+
+                                                    <!-- Approve button (only when in_progress) -->
+                                                    <button x-show="video.proof_status === 'in_progress'"
+                                                        @click.stop="approveProof(video); open = false"
+                                                        class="px-2 py-0.5 rounded text-xs font-medium bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors"
+                                                        title="Approve manual proofing">
+                                                        ✓ Approve
+                                                    </button>
+                                                </div>
+
+                                                <div class="border-t border-gray-700 my-1"></div>
+
+                                                <!-- Enrich(Dub) row -->
+                                                <div
+                                                    class="flex items-center justify-between px-4 py-2 hover:bg-dark-700 transition-colors">
+                                                    <!-- In progress: spinner -->
+                                                    <div x-show="isEnrichInProgress(video.enrich_status)"
+                                                        class="flex-1 min-w-0">
+                                                        <div class="flex items-center gap-2 text-xs text-green-400">
+                                                            <svg class="w-3.5 h-3.5 animate-spin" fill="none"
+                                                                viewBox="0 0 24 24">
+                                                                <circle class="opacity-25" cx="12" cy="12" r="10"
+                                                                    stroke="currentColor" stroke-width="4"></circle>
+                                                                <path class="opacity-75" fill="currentColor"
+                                                                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z">
+                                                                </path>
+                                                            </svg>
+                                                            <span
+                                                                x-text="video.enrich_status === 'generating' ? 'Generating phrases…' : video.enrich_status"></span>
+                                                        </div>
+                                                    </div>
+                                                    <!-- Done -->
+                                                    <span x-show="video.enrich_status === 'done'"
+                                                        class="text-sm text-green-400 font-medium flex items-center gap-1">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                            viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2" d="M5 13l4 4L19 7" />
+                                                        </svg>
+                                                        Enriched
+                                                    </span>
+                                                    <!-- Error -->
+                                                    <span x-show="video.enrich_status === 'error'"
+                                                        class="text-sm text-red-400 font-medium flex items-center gap-1 cursor-help"
+                                                        :title="video.enrich_error || 'Enrichment error'">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                            viewBox="0 0 24 24">
+                                                            <path stroke-linecap="round" stroke-linejoin="round"
+                                                                stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                                        </svg>
+                                                        Enrich
+                                                    </span>
+                                                    <!-- Not started -->
+                                                    <span
+                                                        x-show="!video.enrich_status || video.enrich_status === 'idle'"
+                                                        class="text-sm text-gray-500 font-medium">Enrich(Dub)</span>
+
+                                                    <!-- Action icons -->
+                                                    <div class="flex items-center gap-1">
+                                                        <!-- Done: re-enrich -->
+                                                        <button x-show="video.enrich_status === 'done'"
+                                                            @click.stop="startEnrich(video); open = false"
+                                                            class="p-1 rounded hover:bg-dark-600 text-gray-500 hover:text-green-400 transition-colors"
+                                                            title="Re-enrich">
+                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor"
+                                                                viewBox="0 0 24 24">
+                                                                <path stroke-linecap="round" stroke-linejoin="round"
+                                                                    stroke-width="2"
+                                                                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                                                            </svg>
+                                                        </button>
+                                                        <!-- Error: Retry -->
+                                                        <button x-show="video.enrich_status === 'error'"
+                                                            @click.stop="startEnrich(video); open = false"
+                                                            class="px-2 py-0.5 rounded text-xs font-medium bg-red-500/20 text-red-400 hover:bg-red-500/30 transition-colors"
+                                                            title="Retry enrichment">
+                                                            Retry
+                                                        </button>
+                                                        <!-- Not started: Start (only if verified) -->
+                                                        <button
+                                                            x-show="video.verify_status === 'done' && (!video.enrich_status || video.enrich_status === 'idle')"
+                                                            @click.stop="startEnrich(video); open = false"
+                                                            class="px-2 py-0.5 rounded text-xs font-medium bg-green-500/20 text-green-400 hover:bg-green-500/30 transition-colors"
+                                                            title="Start enrichment">
+                                                            Enrich
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- ═══ EXPORT dropdown (downloads) ═══ -->
+                                        <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                                            <button @click="open = !open"
+                                                class="px-3 py-1.5 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 rounded-lg text-sm font-medium transition-colors flex items-center gap-1">
+                                                EXPORT
+                                                <svg class="w-3 h-3 transition-transform" :class="{'rotate-180': open}"
+                                                    fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                                        stroke-width="2" d="M19 9l-7 7-7-7" />
+                                                </svg>
+                                            </button>
+                                            <div x-show="open" x-transition.opacity.duration.100ms
+                                                class="absolute right-0 mt-2 w-48 bg-dark-800 border border-gray-700 rounded-xl shadow-xl shadow-black/50 z-30 py-1">
+                                                <!-- Words download -->
+                                                <button @click="downloadRawJSON(video); open = false"
+                                                    class="w-full px-4 py-2 text-left text-sm text-cyan-400 hover:bg-dark-700 transition-colors flex items-center gap-2">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor"
+                                                        viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                                            stroke-width="2"
+                                                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                                    </svg>
+                                                    Words
+                                                </button>
+                                                <!-- Words(AI) download -->
+                                                <button @click="downloadVerifiedJSON(video); open = false"
+                                                    x-show="video.verify_status === 'done'"
+                                                    class="w-full px-4 py-2 text-left text-sm text-green-400 hover:bg-dark-700 transition-colors flex items-center gap-2">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor"
+                                                        viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                                            stroke-width="2"
+                                                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                                    </svg>
+                                                    Words(AI)
+                                                </button>
+                                                <div class="border-t border-gray-700 my-1"></div>
+                                                <!-- VTT(Vertical) — download (only after AI verify) -->
+                                                <a :href="'/api/exports/' + video.id + '/vtt'"
+                                                    x-show="video.verify_status === 'done'" @click="open = false"
+                                                    class="w-full px-4 py-2 text-left text-sm text-green-400 hover:bg-dark-700 transition-colors flex items-center gap-2 cursor-pointer">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor"
+                                                        viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                                            stroke-width="2"
+                                                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                                    </svg>
+                                                    VTT(Vertical)
+                                                </a>
+                                                <!-- Minutes(SRT) — download (only after AI verify) -->
+                                                <a :href="'/api/exports/' + video.id + '/minutes'"
+                                                    x-show="video.verify_status === 'done'" @click="open = false"
+                                                    class="w-full px-4 py-2 text-left text-sm text-green-400 hover:bg-dark-700 transition-colors flex items-center gap-2 cursor-pointer">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor"
+                                                        viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                                            stroke-width="2"
+                                                            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                                    </svg>
+                                                    Minutes(SRT)
+                                                </a>
+                                                <!-- JSON(Dub) download — only when enrichment is done -->
+                                                <a :href="'/api/exports/' + video.id + '/dub-json'"
+                                                    x-show="video.enrich_status === 'done'" @click="open = false"
+                                                    class="w-full px-4 py-2 text-left text-sm text-green-400 hover:bg-dark-700 transition-colors flex items-center gap-2 cursor-pointer">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor"
+                                                        viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round"
+                                                            stroke-width="2"
+                                                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                                                    </svg>
+                                                    JSON(Dub)
+                                                </a>
+                                            </div>
+                                        </div>
+
+                                    </div>
+                                </template>
+                            </div>
+                        </td>
+                    </tr>
+                </template>
+                <tr x-show="filteredVideos.length === 0">
+                    <td colspan="4" class="px-6 py-16 text-center">
+                        <div class="w-16 h-16 bg-dark-800 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                        </div>
+                        <h3 class="text-lg font-semibold text-gray-300 mb-2">No videos</h3>
+                        <p class="text-gray-500">Add MP4 files to the inbox folder and click "Scan Inbox"</p>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Video Player Modal -->
+    <div x-show="playerVideo" x-cloak x-transition.opacity.duration.200ms
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+        @keydown.space.window="if (playerVideo && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { $event.preventDefault(); togglePlayPause() }"
+        @keydown.left.window="if (playerVideo && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { $event.preventDefault(); $refs.videoPlayer.currentTime -= 5 }"
+        @keydown.right.window="if (playerVideo && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName) && !document.activeElement?.isContentEditable) { $event.preventDefault(); $refs.videoPlayer.currentTime += 5 }">
+        <div class="relative flex flex-col items-center max-w-5xl w-full mx-4 pt-8" @click.stop>
+            <!-- Top bar: filename + buttons -->
+            <div class="self-stretch flex items-center justify-between mb-3">
+                <span class="text-gray-400 text-sm truncate" x-text="playerVideo?.filename"></span>
+                <div class="flex items-center gap-2">
+                    <!-- Subtitle toggle: raw -->
+                    <button @click="toggleSubtitles('raw')" x-show="playerVideo?.has_transcription"
+                        class="px-3 py-1 rounded-lg text-xs font-medium transition-colors"
+                        :class="subtitlesOn && subtitleSource === 'raw' ? 'bg-yellow-500/30 text-yellow-300 border border-yellow-500/50' : 'bg-gray-700 text-gray-400 hover:text-gray-200'">
+                        SUB
+                    </button>
+                    <!-- Subtitle toggle: AI verified -->
+                    <button @click="toggleSubtitles('ai')"
+                        x-show="playerVideo?.has_transcription && playerVideo?.verify_status === 'done'"
+                        class="px-3 py-1 rounded-lg text-xs font-medium transition-colors"
+                        :class="subtitlesOn && subtitleSource === 'ai' ? 'bg-green-500/30 text-green-300 border border-green-500/50' : 'bg-gray-700 text-gray-400 hover:text-gray-200'">
+                        SUB(AI)
+                    </button>
+                    <!-- Close -->
+                    <button @click="closePlayer()" class="text-gray-400 hover:text-white transition-colors">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <!-- Video container with play/pause button + subtitle overlay -->
+            <div class="flex items-center gap-4">
+                <!-- Big Play/Pause button -->
+                <button @click="togglePlayPause()" class="flex-shrink-0 w-16 h-16 flex items-center justify-center rounded-2xl transition-all duration-200 group
+                           bg-gradient-to-br from-gray-800/80 to-gray-900/80 border border-gray-700/50
+                           hover:from-primary-500/20 hover:to-primary-600/20 hover:border-primary-500/40
+                           hover:shadow-lg hover:shadow-primary-500/20" title="Play / Pause (Space)">
+                    <!-- Play icon -->
+                    <svg x-show="!isPlaying"
+                        class="w-8 h-8 text-gray-400 group-hover:text-primary-400 transition-colors" fill="currentColor"
+                        viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z" />
+                    </svg>
+                    <!-- Pause icon -->
+                    <svg x-show="isPlaying" x-cloak
+                        class="w-8 h-8 text-gray-400 group-hover:text-primary-400 transition-colors" fill="currentColor"
+                        viewBox="0 0 24 24">
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                    </svg>
+                </button>
+                <div class="relative">
+                    <video x-ref="videoPlayer" controls autoplay @focus="$el.blur()"
+                        class="max-w-full max-h-[60vh] rounded-2xl shadow-2xl shadow-black/50 bg-black object-contain"
+                        :src="playerVideo ? '/api/videos/' + playerVideo.id + '/stream' : ''">
+                    </video>
+                    <!-- Karaoke subtitle overlay -->
+                    <div x-show="subtitlesOn && subtitleText"
+                        class="absolute bottom-12 left-0 right-0 text-center px-4 pointer-events-none">
+                        <span class="inline-block px-4 py-2 bg-black/75 rounded-lg text-lg leading-relaxed"
+                            style="font-family: 'Inter', sans-serif; text-shadow: 0 1px 3px rgba(0,0,0,0.8);"
+                            x-html="subtitleText"></span>
+                    </div>
+                </div>
+            </div>
+            <!-- Playback speed -->
+            <div class="flex items-center gap-1.5 mt-2">
+                <span class="text-xs text-gray-500 mr-1">Speed:</span>
+                <template x-for="spd in [0.75, 1, 1.25, 1.5, 2]">
+                    <button @click="playbackSpeed = spd; $refs.videoPlayer.playbackRate = spd"
+                        class="px-2 py-0.5 rounded text-xs font-medium transition-colors"
+                        :class="playbackSpeed === spd ? 'bg-lime-500/30 text-lime-300 border border-lime-500/50' : 'bg-gray-800 text-gray-500 hover:text-gray-300'"
+                        x-text="spd + 'x'"></button>
+                </template>
+            </div>
+            <!-- Waveform + timestamp -->
+            <div class="self-stretch mt-3" x-show="waveformPeaks.length > 0">
+                <!-- Controls row -->
+                <div class="flex items-center justify-between mb-1">
+                    <!-- Current timecode + copy button -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-sm text-lime-400 font-mono font-semibold"
+                            x-text="formatTimestamp(waveformCurrentTime)"></span>
+                        <button @click="navigator.clipboard.writeText(waveformCurrentTime.toFixed(2))"
+                            class="p-0.5 rounded hover:bg-gray-700 transition-colors group" title="Copy timecode">
+                            <svg class="w-3.5 h-3.5 text-gray-500 group-hover:text-lime-400" fill="none"
+                                stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                        </button>
+                    </div>
+                    <!-- Anomaly filters + Nav -->
+                    <div class="flex items-center gap-1.5" x-show="anomalies.length > 0 && !speakerMode">
+                        <button @click="if(!speakerMode){anomalyFilterError = !anomalyFilterError; anomalyIndex = -1}"
+                            class="px-2 py-0.5 rounded text-xs font-medium transition-colors flex items-center gap-1"
+                            :class="anomalyFilterError ? 'bg-red-500/30 text-red-300 border border-red-500/50' : 'bg-gray-800 text-gray-500 hover:text-gray-300'">
+                            🔴 <span x-text="anomalyCounts.error"></span>
+                        </button>
+                        <button
+                            @click="if(!speakerMode){anomalyFilterAttention = !anomalyFilterAttention; anomalyIndex = -1}"
+                            class="px-2 py-0.5 rounded text-xs font-medium transition-colors flex items-center gap-1"
+                            :class="anomalyFilterAttention ? 'bg-yellow-500/30 text-yellow-300 border border-yellow-500/50' : 'bg-gray-800 text-gray-500 hover:text-gray-300'">
+                            🟡 <span x-text="anomalyCounts.attention"></span>
+                        </button>
+                        <button @click="anomalyPrev()" :disabled="!anomalyFilterError && !anomalyFilterAttention"
+                            class="px-1.5 py-0.5 rounded text-xs font-bold transition-colors"
+                            :class="(anomalyFilterError || anomalyFilterAttention) ? 'bg-gray-700 text-gray-300 hover:bg-gray-600' : 'bg-gray-800/50 text-gray-600 cursor-not-allowed'">
+                            ◀
+                        </button>
+                        <button @click="anomalyNext()" :disabled="!anomalyFilterError && !anomalyFilterAttention"
+                            class="px-1.5 py-0.5 rounded text-xs font-bold transition-colors"
+                            :class="(anomalyFilterError || anomalyFilterAttention) ? 'bg-gray-700 text-gray-300 hover:bg-gray-600' : 'bg-gray-800/50 text-gray-600 cursor-not-allowed'">
+                            ▶
+                        </button>
+                    </div>
+                    <!-- Speaker nav (visible only in speaker mode) -->
+                    <template x-if="speakerMode">
+                        <div class="flex items-center gap-1.5">
+                            <!-- Normal nav mode -->
+                            <template x-if="!speakerRenaming">
+                                <div class="flex items-center gap-1.5">
+                                    <select x-model="speakerNavFilter" @change="speakerNavIndex = -1"
+                                        class="bg-gray-800 border border-cyan-500/40 rounded px-2 py-0.5 text-xs text-cyan-300 focus:outline-none focus:border-cyan-400 max-w-[120px]">
+                                        <option value="">Speaker…</option>
+                                        <template
+                                            x-for="sp in [...new Set(subtitleWords.map(w=>w.speaker).filter(Boolean))].sort()"
+                                            :key="sp">
+                                            <option :value="sp" x-text="sp"></option>
+                                        </template>
+                                    </select>
+                                    <button @click="speakerNavPrev()" :disabled="!speakerNavFilter"
+                                        class="px-1.5 py-0.5 rounded text-xs font-bold transition-colors"
+                                        :class="speakerNavFilter ? 'bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30' : 'bg-gray-800/50 text-gray-600 cursor-not-allowed'">
+                                        ◀
+                                    </button>
+                                    <button @click="speakerNavNext()" :disabled="!speakerNavFilter"
+                                        class="px-1.5 py-0.5 rounded text-xs font-bold transition-colors"
+                                        :class="speakerNavFilter ? 'bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30' : 'bg-gray-800/50 text-gray-600 cursor-not-allowed'">
+                                        ▶
+                                    </button>
+                                    <button
+                                        @click="if(speakerNavFilter){speakerRenaming=true; speakerRenameNewName=speakerNavFilter}"
+                                        :disabled="!speakerNavFilter"
+                                        class="px-1.5 py-0.5 rounded text-xs transition-colors"
+                                        :class="speakerNavFilter ? 'bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30' : 'bg-gray-800/50 text-gray-600 cursor-not-allowed'"
+                                        title="Rename speaker globally">
+                                        ✏️
+                                    </button>
+                                </div>
+                            </template>
+                            <!-- Rename mode -->
+                            <template x-if="speakerRenaming">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="text-xs text-gray-500" x-text="speakerNavFilter + ' →'"></span>
+                                    <input type="text" x-model="speakerRenameNewName"
+                                        @keydown.enter="applySpeakerRename()" @keydown.escape="speakerRenaming = false"
+                                        class="bg-gray-800 border border-cyan-500/50 rounded px-2 py-0.5 text-xs text-cyan-200 focus:outline-none focus:border-cyan-400 w-28"
+                                        placeholder="New name…">
+                                    <button @click="applySpeakerRename()"
+                                        class="px-1.5 py-0.5 rounded text-xs bg-cyan-500/20 text-cyan-300 hover:bg-cyan-500/30"
+                                        :disabled="!speakerRenameNewName.trim() || speakerRenameNewName.trim() === speakerNavFilter">
+                                        ✅
+                                    </button>
+                                    <button @click="speakerRenaming = false"
+                                        class="px-1.5 py-0.5 rounded text-xs bg-gray-700 text-gray-400 hover:bg-gray-600">
+                                        ❌
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                    <!-- Window size selector -->
+                    <div class="flex items-center gap-1">
+                        <template x-for="opt in [1, 2, 5, 10]">
+                            <button @click="waveformWindow = opt"
+                                class="px-2 py-0.5 rounded text-xs font-medium transition-colors"
+                                :class="waveformWindow === opt ? 'bg-lime-500/30 text-lime-300 border border-lime-500/50' : 'bg-gray-800 text-gray-500 hover:text-gray-300'"
+                                x-text="opt + 's'"></button>
+                        </template>
+                        <!-- Speaker mode toggle -->
+                        <button
+                            @click="speakerMode = !speakerMode; speakerSelStart = null; speakerSelEnd = null; popupMode = null"
+                            class="px-2 py-0.5 rounded text-xs font-medium transition-colors ml-2"
+                            :class="speakerMode ? 'bg-cyan-500/30 text-cyan-300 border border-cyan-500/50' : 'bg-gray-800 text-gray-500 hover:text-gray-300'"
+                            title="Speaker edit mode">🎤</button>
+                    </div>
+                </div>
+                <!-- Speaker Ribbon (colored speaker blocks with sticky labels) -->
+                <div x-show="speakerMode && subtitlesOn" x-cloak class="relative mb-1">
+                    <canvas x-ref="speakerRibbon" style="height:22px"
+                        class="w-full rounded bg-gray-900/80 border border-cyan-500/30"></canvas>
+
+                    <!-- Selection range info -->
+                    <div x-show="speakerSelStart"
+                        class="absolute right-1 top-0 bottom-0 flex items-center gap-1 pointer-events-auto"
+                        style="z-index:2">
+                        <span class="text-[10px] text-cyan-200"
+                            x-text="'From ' + (speakerSelStart||0).toFixed(2) + 's'"></span>
+                        <span class="text-[10px] text-cyan-200" x-show="speakerSelEnd"
+                            x-text="'→ ' + (speakerSelEnd||0).toFixed(2) + 's'"></span>
+                        <button @click="speakerSelStart = null; speakerSelEnd = null; popupMode = null"
+                            class="text-[10px] text-gray-500 hover:text-gray-300 ml-1">✕</button>
+                    </div>
+                </div>
+                <!-- Fallback hint when no subtitles loaded -->
+                <div x-show="speakerMode && !subtitlesOn" x-cloak
+                    class="flex items-center gap-2 mb-1 px-2 py-1 rounded bg-cyan-900/30 border border-cyan-500/20">
+                    <span class="text-xs text-gray-400">Enable subtitles to see speaker ribbon</span>
+                </div>
+                <!-- Canvas -->
+                <canvas x-ref="waveformCanvas" style="height:180px"
+                    :class="speakerMode ? 'w-full rounded-lg bg-gray-950 border border-cyan-500/40 cursor-crosshair' : 'w-full rounded-lg bg-gray-950 border border-gray-800 cursor-pointer'"
+                    @click="onWaveformClick($event)" @contextmenu.prevent="onWaveformRightClick($event)"></canvas>
+            </div>
+
+            <!-- Popup backdrop — closes popup on click -->
+            <template x-if="popupMode !== null">
+                <div @click="popupMode = null" class="fixed inset-0 z-[9998]" style="background:transparent"></div>
+            </template>
+
+            <!-- Word Edit Popup -->
+            <template x-if="popupMode === 'edit'">
+                <div class="fixed z-[9999] bg-gray-900 border border-yellow-500/50 rounded-xl shadow-2xl p-4 w-72 overflow-hidden"
+                    :style="`left:${editPopupX}px; top:${editPopupY}px`">
+                    <div class="text-xs text-yellow-400 font-semibold mb-3 uppercase tracking-wide">Edit Word</div>
+                    <div
+                        style="display:grid; grid-template-columns: 48px 28px minmax(0,1fr); gap: 6px 8px; align-items: center;">
+                        <label class="text-xs text-gray-400">Start</label>
+                        <button @click="if (editingWordIdx > 0) editForm.start = subtitleWords[editingWordIdx - 1].end"
+                            :disabled="editingWordIdx <= 0"
+                            :class="editingWordIdx > 0 ? 'text-yellow-400 hover:bg-yellow-500/20' : 'text-gray-600 cursor-not-allowed'"
+                            class="w-7 h-7 flex items-center justify-center rounded border border-gray-700 text-xs transition-colors"
+                            title="Snap to previous word's end">←</button>
+                        <input type="number" step="0.01" x-model.number="editForm.start"
+                            class="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:border-yellow-500 focus:outline-none">
+
+                        <label class="text-xs text-gray-400">End</label>
+                        <button
+                            @click="if (editingWordIdx < subtitleWords.length - 1) editForm.end = subtitleWords[editingWordIdx + 1].start"
+                            :disabled="editingWordIdx >= subtitleWords.length - 1"
+                            :class="editingWordIdx < subtitleWords.length - 1 ? 'text-yellow-400 hover:bg-yellow-500/20' : 'text-gray-600 cursor-not-allowed'"
+                            class="w-7 h-7 flex items-center justify-center rounded border border-gray-700 text-xs transition-colors"
+                            title="Snap to next word's start">→</button>
+                        <input type="number" step="0.01" x-model.number="editForm.end"
+                            class="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:border-yellow-500 focus:outline-none">
+
+                        <label class="text-xs text-gray-400">Word</label>
+                        <div></div>
+                        <input type="text" x-model="editForm.word"
+                            class="bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:border-yellow-500 focus:outline-none">
+
+                        <label class="text-xs text-gray-400">Speaker</label>
+                        <div></div>
+                        <input type="text" :value="editForm.speaker" disabled
+                            class="bg-gray-800/50 border border-gray-700/50 rounded px-2 py-1 text-sm text-gray-500 cursor-not-allowed">
+
+                        <label class="text-xs text-gray-400">Type</label>
+                        <div></div>
+                        <input type="text" :value="editForm.type" disabled
+                            class="bg-gray-800/50 border border-gray-700/50 rounded px-2 py-1 text-sm text-gray-500 cursor-not-allowed">
+                    </div>
+                    <div class="flex gap-2 mt-3">
+                        <button @click="saveEdit()"
+                            class="flex-1 bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 rounded-lg py-1.5 text-xs font-semibold hover:bg-yellow-500/30 transition-colors">Save</button>
+                        <button @click="popupMode = null"
+                            class="flex-1 bg-gray-800 text-gray-400 border border-gray-700 rounded-lg py-1.5 text-xs font-semibold hover:bg-gray-700 transition-colors">Cancel</button>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Speaker Assign Popup -->
+            <template x-if="popupMode === 'speaker'">
+                <div class="fixed z-[9999] bg-gray-900 border border-cyan-500/50 rounded-xl shadow-2xl p-4 w-72"
+                    :style="`left:${editPopupX}px; top:${editPopupY}px`">
+                    <div class="text-xs text-cyan-400 font-semibold mb-3 uppercase tracking-wide">Assign Speaker</div>
+                    <div class="text-xs text-gray-500 mb-2"
+                        x-text="`${(speakerSelStart||0).toFixed(2)}s → ${(speakerSelEnd||0).toFixed(2)}s`"></div>
+                    <!-- Existing speakers list -->
+                    <div class="space-y-1 max-h-40 overflow-y-auto mb-3">
+                        <template x-for="sp in [...new Set(subtitleWords.map(w => w.speaker).filter(Boolean))].sort()"
+                            :key="sp">
+                            <button @click="speakerSelectedName = sp"
+                                class="w-full text-left px-3 py-1.5 rounded text-sm transition-colors flex items-center gap-2"
+                                :class="speakerSelectedName === sp ? 'bg-cyan-500/30 text-cyan-200 border border-cyan-500/50' : 'text-gray-300 hover:bg-gray-800'">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0"
+                                    :style="`background: hsl(${[...sp].reduce((h,c)=>h+c.charCodeAt(0)*37,0)%360}, 70%, 55%)`"></span>
+                                <span x-text="sp" class="flex-1 truncate"></span>
+                                <span class="text-xs text-gray-500"
+                                    x-text="subtitleWords.filter(w=>w.speaker===sp).length"></span>
+                            </button>
+                        </template>
+                    </div>
+                    <!-- New speaker input -->
+                    <div class="flex items-center gap-1.5 mb-3">
+                        <input type="text" x-model="speakerNewName" placeholder="New speaker name..."
+                            class="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:border-cyan-500 focus:outline-none"
+                            @keydown.enter="if(speakerNewName.trim()) { speakerSelectedName = speakerNewName.trim(); }">
+                        <button @click="if(speakerNewName.trim()) { speakerSelectedName = speakerNewName.trim(); }"
+                            class="w-7 h-7 flex items-center justify-center rounded border border-gray-700 text-cyan-400 hover:bg-cyan-500/20 text-sm transition-colors"
+                            title="Use this name">+</button>
+                    </div>
+                    <!-- Selected speaker display -->
+                    <div x-show="speakerSelectedName" class="text-xs text-cyan-300 mb-2"
+                        x-text="'Selected: ' + (speakerSelectedName || '')"></div>
+                    <!-- Actions -->
+                    <div class="flex gap-2">
+                        <button @click="applySpeakerAssign()" :disabled="!speakerSelectedName"
+                            :class="speakerSelectedName ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/30' : 'bg-gray-800/50 text-gray-600 border-gray-700 cursor-not-allowed'"
+                            class="flex-1 border rounded-lg py-1.5 text-xs font-semibold transition-colors">Apply</button>
+                        <button @click="popupMode = null; speakerSelectedName = null; speakerNewName = ''"
+                            class="flex-1 bg-gray-800 text-gray-400 border border-gray-700 rounded-lg py-1.5 text-xs font-semibold hover:bg-gray-700 transition-colors">Cancel</button>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Context Menu -->
+            <template x-if="popupMode === 'context'">
+                <div class="fixed z-[9999] bg-gray-900 border border-gray-700 rounded-lg shadow-2xl py-1 min-w-[160px]"
+                    :style="`left:${contextMenu.x}px; top:${contextMenu.y}px`">
+                    <template x-if="contextMenu.wordIdx !== null">
+                        <button @click="confirmDeleteWord()"
+                            class="w-full px-4 py-2 text-left text-sm text-red-400 hover:bg-red-500/20 transition-colors flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                            Delete word
+                        </button>
+                    </template>
+                    <template x-if="contextMenu.wordIdx === null">
+                        <button @click="openAddForm()"
+                            class="w-full px-4 py-2 text-left text-sm text-lime-400 hover:bg-lime-500/20 transition-colors flex items-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M12 4v16m8-8H4" />
+                            </svg>
+                            Add word here
+                        </button>
+                    </template>
+                </div>
+            </template>
+
+            <!-- Add Word Form -->
+            <template x-if="popupMode === 'add'">
+                <div class="fixed z-[9999] bg-gray-900 border border-lime-500/50 rounded-xl shadow-2xl p-4 w-72"
+                    :style="`left:${editPopupX}px; top:${editPopupY}px`">
+                    <div class="text-xs text-lime-400 font-semibold mb-3 uppercase tracking-wide">Add Word</div>
+                    <div class="space-y-2">
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs text-gray-400 w-12">Start</label>
+                            <input type="number" step="0.01" x-model.number="addForm.start"
+                                class="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:border-lime-500 focus:outline-none">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs text-gray-400 w-12">End</label>
+                            <input type="number" step="0.01" x-model.number="addForm.end"
+                                class="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:border-lime-500 focus:outline-none">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs text-gray-400 w-12">Word</label>
+                            <input type="text" x-model="addForm.word"
+                                class="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:border-lime-500 focus:outline-none">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="text-xs text-gray-400 w-12">Speaker</label>
+                            <input type="text" x-model="addForm.speaker"
+                                class="flex-1 bg-gray-800 border border-gray-700 rounded px-2 py-1 text-sm text-white focus:border-lime-500 focus:outline-none">
+                        </div>
+                    </div>
+                    <div class="flex gap-2 mt-3">
+                        <button @click="saveAdd()"
+                            class="flex-1 bg-lime-500/20 text-lime-300 border border-lime-500/40 rounded-lg py-1.5 text-xs font-semibold hover:bg-lime-500/30 transition-colors">Add</button>
+                        <button @click="popupMode = null"
+                            class="flex-1 bg-gray-800 text-gray-400 border border-gray-700 rounded-lg py-1.5 text-xs font-semibold hover:bg-gray-700 transition-colors">Cancel</button>
+                    </div>
+                </div>
+            </template>
+
+        </div>
+    </div>
+
+    <!-- Re-verify Range Modal -->
+    <template x-if="reverifyModal">
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
+            @click.self="reverifyModal = false">
+            <div class="bg-dark-800 border border-gray-700 rounded-xl shadow-2xl p-6 w-full max-w-md">
+                <h3 class="text-lg font-semibold text-white mb-4">🔧 Re-verify Time Ranges</h3>
+                <p class="text-xs text-gray-400 mb-4">Enter time ranges to re-verify (MM:SS or HH:MM:SS)</p>
+
+                <template x-for="(range, i) in reverifyRanges" :key="i">
+                    <div class="flex items-center gap-2 mb-2">
+                        <input type="text" x-model="range.from" placeholder="25:00"
+                            class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none font-mono">
+                        <span class="text-gray-500">—</span>
+                        <input type="text" x-model="range.to" placeholder="25:30"
+                            class="flex-1 bg-gray-900 border border-gray-700 rounded px-3 py-2 text-sm text-white focus:border-amber-500 focus:outline-none font-mono">
+                        <button @click="reverifyRanges.splice(i, 1)" x-show="reverifyRanges.length > 1"
+                            class="text-red-400 hover:text-red-300 text-lg px-1" title="Remove">×</button>
+                    </div>
+                </template>
+
+                <button @click="reverifyRanges.push({ from: '', to: '' })"
+                    class="text-xs text-amber-400 hover:text-amber-300 mb-4 flex items-center gap-1">
+                    <span class="text-lg leading-none">+</span> Add range
+                </button>
+
+                <div class="flex gap-3 mt-4">
+                    <button @click="submitReverify()"
+                        class="flex-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 rounded-lg py-2 text-sm font-semibold hover:bg-amber-500/30 transition-colors">
+                        Re-verify
+                    </button>
+                    <button @click="reverifyModal = false"
+                        class="flex-1 bg-gray-800 text-gray-400 border border-gray-700 rounded-lg py-2 text-sm font-semibold hover:bg-gray-700 transition-colors">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+</div>
+
+<script>
+    function projectPage() {
+        return {
+            projectId: parseInt(document.getElementById('project-app').dataset.projectId),
+            project: null,
+            videos: [],
+            statusFilter: null,
+            scanning: false,
+            pollingInterval: null,
+            playerVideo: null,
+            isPlaying: false,
+            subtitlesOn: false,
+            subtitleSource: 'raw',
+            subtitleWords: [],
+            subtitleText: '',
+            _subtitleRAF: null,
+            waveformPeaks: [],
+            waveformDuration: 0,
+            waveformCurrentTime: 0,
+            playbackSpeed: 1,
+            waveformWindow: 5,
+            waveformWindowStart: 0,
+            waveformWindowEnd: 5,
+            _waveformRAF: null,
+            // Subtitle editor state
+            popupMode: null,  // null | 'edit' | 'add' | 'context'
+            editingWordIdx: null,
+            editForm: { start: 0, end: 0, word: '', speaker: '', type: '' },
+            editPopupX: 200,
+            editPopupY: 100,
+            contextMenu: { x: 0, y: 0, wordIdx: null, clickTime: 0 },
+            addForm: { start: 0, end: 0.5, word: '', speaker: 'S1' },
+            // Speaker edit mode
+            speakerMode: false,
+            speakerSelStart: null,  // time in seconds
+            speakerSelEnd: null,
+            speakerSelectedName: null,  // chosen speaker name
+            speakerNewName: '',
+            speakerNavFilter: '',  // '' = none, or speaker name
+            speakerNavIndex: -1,
+            speakerRenaming: false,
+            speakerRenameNewName: '',
+            // Re-verify range modal
+            reverifyModal: false,
+            reverifyVideoId: null,
+            reverifyRanges: [{ from: '', to: '' }],
+            // Anomaly navigation
+            anomalies: [],
+            anomalyCounts: { error: 0, attention: 0, total: 0 },
+            anomalyFilterError: false,
+            anomalyFilterAttention: false,
+            anomalyIndex: -1,
+
+            get filteredVideos() {
+                if (!this.statusFilter) return this.videos;
+                return this.videos.filter(v => v.status === this.statusFilter);
+            },
+
+            async loadProject() {
+                try {
+                    const res = await fetch('/api/projects/' + this.projectId);
+                    this.project = await res.json();
+                    await this.loadVideos();
+                    this.startPolling();
+                } catch (err) {
+                    console.error('Failed to load project:', err);
+                }
+            },
+
+            async loadVideos() {
+                try {
+                    const res = await fetch('/api/videos/project/' + this.projectId);
+                    this.videos = await res.json();
+                } catch (err) {
+                    console.error('Failed to load videos:', err);
+                }
+            },
+
+            async scanInbox() {
+                this.scanning = true;
+                try {
+                    const res = await fetch('/api/projects/' + this.projectId + '/scan', { method: 'POST' });
+                    const data = await res.json();
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: data.message, type: data.new_videos > 0 ? 'success' : 'info' }
+                    }));
+                    await this.loadVideos();
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Scan error', type: 'error' }
+                    }));
+                } finally {
+                    this.scanning = false;
+                }
+            },
+
+            async processVideo(video) {
+                try {
+                    const res = await fetch('/api/videos/' + video.id + '/process', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ language: video.language })
+                    });
+                    if (res.ok) {
+                        video.status = 'processing';
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: 'Processing started', type: 'success' }
+                        }));
+                    } else {
+                        const data = await res.json();
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: data.detail || 'Error', type: 'error' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Failed to start processing', type: 'error' }
+                    }));
+                }
+            },
+
+            async resetVideo(video) {
+                try {
+                    const res = await fetch('/api/videos/' + video.id + '/reset', { method: 'POST' });
+                    if (res.ok) {
+                        video.status = 'new';
+                        video.error_message = null;
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: 'Status reset', type: 'success' }
+                        }));
+                    } else {
+                        const data = await res.json();
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: data.detail || 'Reset error', type: 'error' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Reset failed', type: 'error' }
+                    }));
+                }
+            },
+
+            async updateLanguage(video) {
+                try {
+                    const res = await fetch('/api/videos/' + video.id + '/language', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ language: video.language })
+                    });
+                    if (res.ok) {
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: 'Language updated: ' + video.language.toUpperCase(), type: 'success' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Failed to save language', type: 'error' }
+                    }));
+                }
+            },
+
+            downloadRawJSON(video) {
+                window.open('/api/exports/' + video.id + '/raw-json', '_blank');
+            },
+
+            downloadVerifiedJSON(video) {
+                window.open('/api/exports/' + video.id + '/verified-json?t=' + Date.now(), '_blank');
+            },
+
+            async setScenario(video) {
+                const path = prompt('Enter full path to scenario file (.txt):');
+                if (path === null || !path.trim()) return;
+                try {
+                    const res = await fetch('/api/videos/' + video.id + '/scenario', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ scenario_path: path.trim() })
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        video.scenario_path = path.trim();
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: 'Scenario attached', type: 'success' }
+                        }));
+                    } else {
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: data.detail || 'Error', type: 'error' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Network error', type: 'error' }
+                    }));
+                }
+            },
+
+            async clearScenario(video) {
+                try {
+                    const res = await fetch('/api/videos/' + video.id + '/scenario', {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ scenario_path: null })
+                    });
+                    if (res.ok) {
+                        video.scenario_path = null;
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: 'Scenario cleared', type: 'success' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Network error', type: 'error' }
+                    }));
+                }
+            },
+
+            async verifyVideo(video, force = false) {
+                if (!video.scenario_path) {
+                    if (!confirm('No scenario file attached. Continue without it?')) return;
+                }
+                try {
+                    const url = '/api/videos/' + video.id + '/verify' + (force ? '?force=true' : '');
+                    const res = await fetch(url, {
+                        method: 'POST'
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        video.verify_status = 'uploading';
+                        video.verify_error = null;
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: 'Verification started', type: 'success' }
+                        }));
+                    } else {
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: data.detail || 'Verification error', type: 'error' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Network error', type: 'error' }
+                    }));
+                }
+            },
+
+            async submitReverify() {
+                const ranges = this.reverifyRanges
+                    .filter(r => r.from.trim() && r.to.trim())
+                    .map(r => r.from.trim() + '-' + r.to.trim());
+                if (ranges.length === 0) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Enter at least one range', type: 'error' }
+                    }));
+                    return;
+                }
+                try {
+                    const res = await fetch('/api/videos/' + this.reverifyVideoId + '/reverify-range', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ ranges })
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        this.reverifyModal = false;
+                        const video = this.videos.find(v => v.id === this.reverifyVideoId);
+                        if (video) {
+                            video.verify_status = 'uploading';
+                            video.verify_error = null;
+                        }
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: `Re-verifying ${data.reset_segments.length} segment(s)`, type: 'success' }
+                        }));
+                    } else {
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: data.detail || 'Error', type: 'error' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Network error', type: 'error' }
+                    }));
+                }
+            },
+
+            async approveProof(video) {
+                try {
+                    const res = await fetch('/api/videos/' + video.id + '/approve-proof', {
+                        method: 'POST'
+                    });
+                    const data = await res.json();
+                    if (res.ok) {
+                        video.proof_status = 'approved';
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: 'Proofing approved ✓', type: 'success' }
+                        }));
+                    } else {
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: data.detail || 'Approve error', type: 'error' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Network error', type: 'error' }
+                    }));
+                }
+            },
+
+            startPolling() {
+                this.pollingInterval = setInterval(async () => {
+                    const processing = this.videos.filter(v => v.status === 'processing');
+                    const verifying = this.videos.filter(v => this.isVerifyInProgress(v.verify_status));
+                    const enriching = this.videos.filter(v => this.isEnrichInProgress(v.enrich_status));
+                    if (processing.length > 0 || verifying.length > 0 || enriching.length > 0) {
+                        await this.loadVideos();
+                    }
+                }, 5000);
+            },
+
+            formatDuration(seconds) {
+                if (!seconds) return '—';
+                const h = Math.floor(seconds / 3600);
+                const m = Math.floor((seconds % 3600) / 60);
+                const s = Math.floor(seconds % 60);
+                if (h > 0) return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+                return m + ':' + String(s).padStart(2, '0');
+            },
+
+            isVerifyInProgress(status) {
+                if (!status) return false;
+                const knownActive = ['uploading', 'waiting', 'verifying', 'splitting', 'merging', 'parsing'];
+                if (knownActive.includes(status)) return true;
+                // Match segmented statuses like "verifying 2/4" or extended "verifying 2/4|uploading|..."
+                if (status.startsWith('verifying ')) return true;
+                return false;
+            },
+
+            isEnrichInProgress(status) {
+                if (!status) return false;
+                if (status === 'generating') return true;
+                if (status.startsWith('enriching')) return true;
+                return false;
+            },
+
+            async startEnrich(video) {
+                try {
+                    const resp = await fetch(`/api/exports/${video.id}/enrich-dub`, { method: 'POST' });
+                    const data = await resp.json();
+                    if (resp.ok) {
+                        video.enrich_status = 'generating';
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: 'Enrichment started', type: 'success' }
+                        }));
+                    } else {
+                        window.dispatchEvent(new CustomEvent('toast', {
+                            detail: { message: data.detail || 'Failed to start enrichment', type: 'error' }
+                        }));
+                    }
+                } catch (err) {
+                    window.dispatchEvent(new CustomEvent('toast', {
+                        detail: { message: 'Network error', type: 'error' }
+                    }));
+                }
+            },
+
+            /**
+             * Parse extended verify status: "verifying N/M|sub_step|ts|coeff|total|completed"
+             * Returns { seg, total, subStep, segStartTs, coeff, totalDur, completedDur } or null
+             */
+            parseVerifyStatus(status) {
+                if (!status || !status.includes('|')) return null;
+                const parts = status.split('|');
+                if (parts.length < 6) return null;
+                const match = parts[0].match(/verifying (\d+)\/(\d+)/);
+                if (!match) return null;
+                return {
+                    seg: parseInt(match[1]),
+                    total: parseInt(match[2]),
+                    subStep: parts[1],
+                    segStartTs: parseFloat(parts[2]),
+                    coeff: parseFloat(parts[3]),
+                    totalDur: parseFloat(parts[4]),
+                    completedDur: parseFloat(parts[5]),
+                };
+            },
+
+            getVerifyPercent(status) {
+                const p = this.parseVerifyStatus(status);
+                if (!p || p.totalDur <= 0) return 0;
+
+                // Estimate current segment duration
+                const segDur = (p.totalDur - p.completedDur) / Math.max(1, p.total - p.seg + 1);
+                const segEstimate = segDur * p.coeff; // estimated wall time for this segment
+                const elapsed = Date.now() / 1000 - p.segStartTs;
+                const innerPct = Math.min(elapsed / Math.max(segEstimate, 1), 0.95); // cap at 95%
+
+                const overallPct = (p.completedDur + segDur * innerPct) / p.totalDur * 100;
+                return Math.min(Math.round(overallPct), 99); // never show 100% until done
+            },
+
+            getVerifyEta(status) {
+                const p = this.parseVerifyStatus(status);
+                if (!p || p.totalDur <= 0 || p.completedDur <= 0) return '';
+
+                const elapsed = Date.now() / 1000 - p.segStartTs;
+                // Total elapsed = time for completed segments + current segment elapsed
+                // Rough: use coeff to estimate avg wall-time per video-second
+                const avgSecPerVidSec = p.coeff;
+                const remainingVidSec = p.totalDur - p.completedDur;
+                const etaSec = remainingVidSec * avgSecPerVidSec;
+
+                if (etaSec < 60) return '< 1 min';
+                const mins = Math.round(etaSec / 60);
+                if (mins <= 1) return '~1 min';
+                return `~${mins} min`;
+            },
+
+            getVerifyLabel(status) {
+                const labels = {
+                    'uploading': 'Uploading…',
+                    'waiting': 'Waiting…',
+                    'verifying': 'Verifying…',
+                    'splitting': 'Splitting…',
+                    'merging': 'Merging…',
+                    'parsing': 'Parsing…'
+                };
+                if (labels[status]) return labels[status];
+
+                // Extended format: parse sub-step
+                const p = this.parseVerifyStatus(status);
+                if (p) {
+                    const subLabels = {
+                        uploading: '⬆ Uploading',
+                        processing: '⚙ Processing',
+                        verifying: '🧠 Verifying',
+                        parsing: '📝 Parsing'
+                    };
+                    const sub = subLabels[p.subStep] || p.subStep;
+                    return `${p.seg}/${p.total} ${sub}`;
+                }
+
+                // Legacy segmented: "verifying 2/4" -> "Verifying 2/4…"
+                if (status.startsWith('verifying ')) {
+                    return 'Verifying ' + status.slice(10) + '…';
+                }
+                return status;
+            },
+
+            getStatusLabel(status) {
+                const labels = { new: 'New', processing: 'Processing', done: 'Done', error: 'Error' };
+                return labels[status] || status;
+            },
+
+            getStatusBadgeClass(status) {
+                const classes = {
+                    new: 'bg-blue-500/20 text-blue-400 border border-blue-500/30',
+                    processing: 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30',
+                    done: 'bg-green-500/20 text-green-400 border border-green-500/30',
+                    error: 'bg-red-500/20 text-red-400 border border-red-500/30'
+                };
+                return classes[status] || '';
+            },
+
+            getStatusButtonClass(status) {
+                const classes = {
+                    new: 'bg-blue-500/20 border-blue-500/50 text-blue-400',
+                    processing: 'bg-yellow-500/20 border-yellow-500/50 text-yellow-400',
+                    done: 'bg-green-500/20 border-green-500/50 text-green-400',
+                    error: 'bg-red-500/20 border-red-500/50 text-red-400'
+                };
+                return classes[status] || '';
+            },
+
+            openPlayer(video) {
+                this.playerVideo = video;
+                this.subtitlesOn = false;
+                this.subtitleWords = [];
+                this.subtitleText = '';
+                this.waveformPeaks = [];
+                this.waveformDuration = 0;
+                this.waveformCurrentTime = 0;
+                this.anomalies = [];
+                this.anomalyCounts = { error: 0, attention: 0, total: 0 };
+                this.anomalyFilterError = false;
+                this.anomalyFilterAttention = false;
+                this.anomalyIndex = -1;
+                this.isPlaying = true; // autoplay
+                // Listen for play/pause events to sync icon
+                this.$nextTick(() => {
+                    const vp = this.$refs.videoPlayer;
+                    if (vp) {
+                        this._onPlay = () => { this.isPlaying = true; };
+                        this._onPause = () => { this.isPlaying = false; };
+                        vp.addEventListener('play', this._onPlay);
+                        vp.addEventListener('pause', this._onPause);
+                    }
+                    this.loadWaveform(video.id);
+                    // Auto-enable subtitles: prefer AI, fallback to raw
+                    if (video.has_transcription && video.verify_status === 'done') {
+                        this.toggleSubtitles('ai');
+                    } else if (video.has_transcription) {
+                        this.toggleSubtitles('raw');
+                    }
+                });
+            },
+
+            closePlayer() {
+                if (this._waveformRAF) cancelAnimationFrame(this._waveformRAF);
+                if (this.$refs.videoPlayer) {
+                    this.$refs.videoPlayer.pause();
+                    this.$refs.videoPlayer.removeEventListener('timeupdate', this._onTimeUpdate);
+                    if (this._onPlay) this.$refs.videoPlayer.removeEventListener('play', this._onPlay);
+                    if (this._onPause) this.$refs.videoPlayer.removeEventListener('pause', this._onPause);
+                    this.$refs.videoPlayer.src = '';
+                }
+                this.isPlaying = false;
+                this.playerVideo = null;
+                this.subtitlesOn = false;
+                this.subtitleSource = 'raw';
+                this.subtitleWords = [];
+                this.subtitleText = '';
+                this.waveformPeaks = [];
+            },
+
+            togglePlayPause() {
+                const vp = this.$refs.videoPlayer;
+                if (!vp) return;
+                vp.paused ? vp.play() : vp.pause();
+            },
+
+            async toggleSubtitles(source = 'raw') {
+                // If clicking same source that's already on => turn off
+                if (this.subtitlesOn && this.subtitleSource === source) {
+                    this.subtitlesOn = false;
+                    this.subtitleText = '';
+                    return;
+                }
+                // Switch source (or turn on)
+                const sourceChanged = this.subtitleSource !== source;
+                this.subtitleSource = source;
+                this.subtitlesOn = true;
+
+                // Reload words if source changed or not loaded yet
+                if (sourceChanged || this.subtitleWords.length === 0) {
+                    this.subtitleWords = [];
+                    this.subtitleText = '';
+                    const endpoint = source === 'ai' ? '/verified-json' : '/raw-json';
+                    try {
+                        const res = await fetch('/api/exports/' + this.playerVideo.id + endpoint + '?t=' + Date.now());
+                        if (res.ok) {
+                            this.subtitleWords = await res.json();
+                            this._buildChunks(8);
+                            this._bindTimeUpdate();
+                            this.loadAnomalies();
+                        }
+                    } catch (e) {
+                        console.error('Failed to load subtitles:', e);
+                    }
+                }
+                if (this.subtitlesOn && this.subtitleWords.length > 0) {
+                    this._bindTimeUpdate();
+                }
+            },
+
+            _buildChunks(size) {
+                // Split words into fixed-size groups
+                this._chunks = [];
+                const w = this.subtitleWords;
+                for (let i = 0; i < w.length; i += size) {
+                    const chunk = w.slice(i, i + size);
+                    this._chunks.push({
+                        startIdx: i,
+                        endIdx: Math.min(i + size - 1, w.length - 1),
+                        words: chunk
+                    });
+                }
+                this._currentChunkIdx = -1;
+            },
+
+            _bindTimeUpdate() {
+                const video = this.$refs.videoPlayer;
+                if (!video) return;
+                video.removeEventListener('timeupdate', this._onTimeUpdate);
+                this._onTimeUpdate = () => {
+                    if (!this.subtitlesOn) return;
+                    const t = video.currentTime;
+                    const words = this.subtitleWords;
+                    // Find current word index
+                    let idx = -1;
+                    for (let i = 0; i < words.length; i++) {
+                        if (t >= words[i].start && t <= words[i].end) { idx = i; break; }
+                        if (t >= words[i].start && i + 1 < words.length && t < words[i + 1].start) { idx = i; break; }
+                    }
+                    if (idx === -1) { this.subtitleText = ''; return; }
+                    // Find which chunk this word belongs to
+                    const chunkIdx = Math.floor(idx / 8);
+                    const chunk = this._chunks[chunkIdx];
+                    if (!chunk) { this.subtitleText = ''; return; }
+                    // Only rebuild HTML if chunk changed or word changed
+                    if (chunkIdx !== this._currentChunkIdx || idx !== this._currentWordIdx) {
+                        this._currentChunkIdx = chunkIdx;
+                        this._currentWordIdx = idx;
+                        let html = '';
+                        for (let i = chunk.startIdx; i <= chunk.endIdx; i++) {
+                            const w = words[i].word;
+                            if (i === idx) {
+                                html += '<span style="color:#facc15;font-weight:600">' + w + '</span> ';
+                            } else if (i < idx) {
+                                html += '<span style="color:#94a3b8">' + w + '</span> ';
+                            } else {
+                                html += '<span style="color:#e5e7eb">' + w + '</span> ';
+                            }
+                        }
+                        this.subtitleText = html;
+                    }
+                };
+                video.addEventListener('timeupdate', this._onTimeUpdate);
+            },
+
+            async loadWaveform(videoId) {
+                try {
+                    const res = await fetch('/api/videos/' + videoId + '/waveform');
+                    if (res.ok) {
+                        const data = await res.json();
+                        this.waveformPeaks = data.peaks;
+                        this.waveformDuration = data.duration;
+                        this.$nextTick(() => {
+                            this.drawWaveform();
+                            this._startWaveformAnimation();
+                        });
+                    }
+                } catch (e) {
+                    console.error('Failed to load waveform:', e);
+                }
+            },
+
+            /* Build speaker runs: merge consecutive words of the same speaker */
+            _buildSpeakerRuns() {
+                const runs = [];
+                if (!this.subtitleWords || this.subtitleWords.length === 0) return runs;
+                let cur = null;
+                for (const w of this.subtitleWords) {
+                    if (w.type === 'punctuation') {
+                        if (cur) cur.end = Math.max(cur.end, w.end);
+                        continue;
+                    }
+                    if (cur && w.speaker === cur.speaker) {
+                        cur.end = w.end;
+                    } else {
+                        if (cur) runs.push(cur);
+                        cur = { speaker: w.speaker, start: w.start, end: w.end };
+                    }
+                }
+                if (cur) runs.push(cur);
+                return runs;
+            },
+
+            drawWaveform(currentTime) {
+                const canvas = this.$refs.waveformCanvas;
+                if (!canvas || this.waveformPeaks.length === 0) return;
+                const ctx = canvas.getContext('2d');
+                const dpr = window.devicePixelRatio || 1;
+                const cssW = canvas.clientWidth;
+                const cssH = canvas.clientHeight;
+                canvas.width = cssW * dpr;
+                canvas.height = cssH * dpr;
+                ctx.scale(dpr, dpr);
+                const W = cssW;
+                const H = cssH;
+                const mid = H / 2;
+                const peaks = this.waveformPeaks;
+                const dur = this.waveformDuration;
+                const win = this.waveformWindow;
+                const t = currentTime ?? this.waveformCurrentTime;
+
+                // Build speaker runs once per frame (used by ribbon + waveform bg)
+                const speakerRuns = this.speakerMode ? this._buildSpeakerRuns() : [];
+
+                // Compute visible time window centered on playhead
+                let winStart = t - win / 2;
+                let winEnd = t + win / 2;
+                if (winStart < 0) { winStart = 0; winEnd = Math.min(win, dur); }
+                if (winEnd > dur) { winEnd = dur; winStart = Math.max(0, dur - win); }
+                this.waveformWindowStart = winStart;
+                this.waveformWindowEnd = winEnd;
+
+                // Map time window to peak indices
+                const peakStartIdx = Math.floor((winStart / dur) * peaks.length);
+                const peakEndIdx = Math.ceil((winEnd / dur) * peaks.length);
+                const visiblePeaks = peaks.slice(peakStartIdx, peakEndIdx);
+                const barW = W / visiblePeaks.length;
+
+                ctx.clearRect(0, 0, W, H);
+
+                // ── Speaker Ribbon (separate canvas above waveform) ──
+                if (this.speakerMode && speakerRuns.length > 0) {
+                    const ribbon = this.$refs.speakerRibbon;
+                    if (ribbon) {
+                        const rCtx = ribbon.getContext('2d');
+                        const rDPR = dpr;
+                        const rW = ribbon.clientWidth;
+                        const rH = ribbon.clientHeight;
+                        ribbon.width = rW * rDPR;
+                        ribbon.height = rH * rDPR;
+                        rCtx.scale(rDPR, rDPR);
+                        rCtx.clearRect(0, 0, rW, rH);
+
+                        rCtx.font = 'bold 10px Inter, system-ui, sans-serif';
+                        rCtx.textBaseline = 'middle';
+
+                        for (const run of speakerRuns) {
+                            if (run.end < winStart || run.start > winEnd) continue;
+                            const rx1 = Math.max(0, ((run.start - winStart) / (winEnd - winStart)) * rW);
+                            const rx2 = Math.min(rW, ((run.end - winStart) / (winEnd - winStart)) * rW);
+                            const blockW = rx2 - rx1;
+                            if (blockW < 1) continue;
+
+                            const hue = this._speakerHue(run.speaker);
+
+                            // Block fill
+                            rCtx.fillStyle = `hsla(${hue}, 55%, 38%, 0.85)`;
+                            rCtx.fillRect(rx1, 0, blockW, rH);
+
+                            // Block border (right edge)
+                            rCtx.strokeStyle = `hsla(${hue}, 40%, 20%, 0.6)`;
+                            rCtx.lineWidth = 1;
+                            rCtx.beginPath();
+                            rCtx.moveTo(rx2, 0);
+                            rCtx.lineTo(rx2, rH);
+                            rCtx.stroke();
+
+                            // Sticky label: clamp text to left edge of viewport
+                            const labelPad = 6;
+                            const textX = Math.max(rx1 + labelPad, labelPad);
+                            const maxTextW = rx2 - textX - labelPad;
+                            if (maxTextW > 20) {
+                                // Draw label background pill
+                                const tm = rCtx.measureText(run.speaker);
+                                const pillW = Math.min(tm.width + labelPad * 2, maxTextW);
+                                const pillH = rH - 4;
+                                const pillX = textX - labelPad / 2;
+                                const pillY = 2;
+                                rCtx.fillStyle = `hsla(${hue}, 50%, 28%, 0.95)`;
+                                rCtx.beginPath();
+                                rCtx.roundRect(pillX, pillY, pillW, pillH, 3);
+                                rCtx.fill();
+                                // Draw text
+                                rCtx.fillStyle = '#ffffffdd';
+                                rCtx.save();
+                                rCtx.beginPath();
+                                rCtx.rect(textX, 0, maxTextW, rH);
+                                rCtx.clip();
+                                rCtx.fillText(run.speaker, textX, rH / 2 + 1);
+                                rCtx.restore();
+                            }
+                        }
+
+                        // Draw playhead on ribbon too
+                        const rpx = ((t - winStart) / (winEnd - winStart)) * rW;
+                        rCtx.strokeStyle = '#3b82f6';
+                        rCtx.lineWidth = 2;
+                        rCtx.beginPath();
+                        rCtx.moveTo(rpx, 0);
+                        rCtx.lineTo(rpx, rH);
+                        rCtx.stroke();
+                    }
+                }
+
+
+                // Draw center line
+                ctx.strokeStyle = 'rgba(245,235,210,0.2)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, mid);
+                ctx.lineTo(W, mid);
+                ctx.stroke();
+
+                // Draw waveform bars
+                for (let i = 0; i < visiblePeaks.length; i++) {
+                    const [mn, mx] = visiblePeaks[i];
+                    const x = i * barW;
+                    const topY = mid - mx * mid;
+                    const botY = mid - mn * mid;
+                    const h = Math.max(1, botY - topY);
+                    ctx.fillStyle = '#f5e6c8';
+                    ctx.fillRect(x, topY, Math.max(1, barW - 0.5), h);
+                }
+
+                // Draw word boundaries if subtitles loaded
+                if (this.subtitleWords.length > 0 && this.subtitlesOn) {
+                    // Collect visible words with X positions
+                    const visWords = [];
+                    for (let wi = 0; wi < this.subtitleWords.length; wi++) {
+                        const w = this.subtitleWords[wi];
+                        if (w.end < winStart || w.start > winEnd) continue;
+                        const x1 = Math.max(0, ((w.start - winStart) / (winEnd - winStart)) * W);
+                        const x2 = Math.min(W, ((w.end - winStart) / (winEnd - winStart)) * W);
+                        visWords.push({ wi, w, x1, x2 });
+                    }
+
+                    // Build anomaly lookup by word index for reliable matching
+                    const anomalyByIndex = {};
+                    for (let ai = 0; ai < this.anomalies.length; ai++) {
+                        const a = this.anomalies[ai];
+                        const key = a.index;
+                        // Keep highest severity if multiple anomalies on same word
+                        if (!anomalyByIndex[key] || a.severity === 'error') {
+                            anomalyByIndex[key] = { severity: a.severity, idx: ai };
+                        }
+                    }
+
+                    // 1) Color-coded background fills per word region
+                    for (let i = 0; i < visWords.length; i++) {
+                        const { wi, w, x1, x2 } = visWords[i];
+                        let fillColor;
+                        if (this.speakerMode) {
+                            const hue = this._speakerHue(w.speaker);
+                            fillColor = i % 2 === 0
+                                ? `hsla(${hue}, 60%, 50%, 0.15)`
+                                : `hsla(${hue}, 60%, 50%, 0.25)`;
+                        } else {
+                            const anomaly = anomalyByIndex[wi];
+                            if (anomaly && anomaly.severity === 'error') {
+                                fillColor = i % 2 === 0 ? 'rgba(239,68,68,0.18)' : 'rgba(239,68,68,0.28)';
+                            } else if (anomaly && anomaly.severity === 'attention') {
+                                fillColor = i % 2 === 0 ? 'rgba(234,179,8,0.15)' : 'rgba(234,179,8,0.25)';
+                            } else {
+                                fillColor = i % 2 === 0 ? 'rgba(74,222,128,0.08)' : 'rgba(74,222,128,0.18)';
+                            }
+                        }
+                        ctx.fillStyle = fillColor;
+                        ctx.fillRect(x1, 0, x2 - x1, H);
+                    }
+
+                    // 2) Tick lines at word starts
+                    ctx.lineWidth = 1;
+                    for (const { wi, w, x1 } of visWords) {
+                        if (w.start < winStart) continue;
+                        if (this.speakerMode) {
+                            const hue = this._speakerHue(w.speaker);
+                            ctx.strokeStyle = `hsla(${hue}, 70%, 55%, 0.6)`;
+                        } else {
+                            const anomaly = anomalyByIndex[wi];
+                            if (wi === this.editingWordIdx) {
+                                ctx.strokeStyle = 'rgba(96,165,250,0.9)';
+                            } else if (anomaly && anomaly.severity === 'error') {
+                                ctx.strokeStyle = 'rgba(239,68,68,0.55)';
+                            } else if (anomaly && anomaly.severity === 'attention') {
+                                ctx.strokeStyle = 'rgba(234,179,8,0.5)';
+                            } else {
+                                ctx.strokeStyle = 'rgba(74,222,128,0.35)';
+                            }
+                        }
+                        ctx.beginPath();
+                        ctx.moveTo(x1, 0);
+                        ctx.lineTo(x1, H);
+                        ctx.stroke();
+                    }
+
+                    // 3) Text labels at 1s, 2s, and 5s zoom
+                    if (win <= 5) {
+                        ctx.font = '11px sans-serif';
+                        ctx.textBaseline = 'top';
+                        for (const { wi, w, x1 } of visWords) {
+                            const label = w.word || '';
+                            if (!label) continue;
+                            const padX = 3, padY = 2;
+                            const tm = ctx.measureText(label);
+                            const labelW = tm.width + padX * 2;
+                            const labelH = 15;
+                            const lx = x1 + 4;
+                            const ly = 3;
+                            if (lx + labelW > W) continue;
+                            // Background
+                            if (this.speakerMode) {
+                                const hue = this._speakerHue(w.speaker);
+                                ctx.fillStyle = `hsla(${hue}, 50%, 30%, 0.9)`;
+                            } else {
+                                const anomaly = anomalyByIndex[wi];
+                                if (anomaly && anomaly.severity === 'error') {
+                                    ctx.fillStyle = 'rgba(180,40,40,0.9)';
+                                } else if (anomaly && anomaly.severity === 'attention') {
+                                    ctx.fillStyle = 'rgba(140,100,0,0.9)';
+                                } else {
+                                    ctx.fillStyle = 'rgba(30,90,50,0.9)';
+                                }
+                            }
+                            ctx.fillRect(lx, ly, labelW, labelH);
+                            // Text
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillText(label, lx + padX, ly + padY);
+                        }
+                    }
+
+                    // 4) Speaker selection highlight overlay
+                    if (this.speakerMode && this.speakerSelStart !== null) {
+                        const selEnd = this.speakerSelEnd ?? this.speakerSelStart;
+                        const sx1 = Math.max(0, ((this.speakerSelStart - winStart) / (winEnd - winStart)) * W);
+                        const sx2 = Math.min(W, ((selEnd - winStart) / (winEnd - winStart)) * W);
+                        if (sx2 > sx1) {
+                            ctx.fillStyle = 'rgba(34,211,238,0.15)';
+                            ctx.fillRect(sx1, 0, sx2 - sx1, H);
+                            ctx.strokeStyle = 'rgba(34,211,238,0.6)';
+                            ctx.lineWidth = 2;
+                            ctx.strokeRect(sx1, 0, sx2 - sx1, H);
+                        }
+                        // Draw start marker line
+                        ctx.strokeStyle = 'rgba(34,211,238,0.9)';
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([4, 3]);
+                        ctx.beginPath();
+                        ctx.moveTo(sx1, 0);
+                        ctx.lineTo(sx1, H);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                    }
+                }
+
+
+                // Draw playhead (blue to avoid confusion with red error regions)
+                if (dur > 0) {
+                    const px = ((t - winStart) / (winEnd - winStart)) * W;
+                    ctx.strokeStyle = '#3b82f6';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(px, 0);
+                    ctx.lineTo(px, H);
+                    ctx.stroke();
+                }
+            },
+
+            _startWaveformAnimation() {
+                const video = this.$refs.videoPlayer;
+                if (!video) return;
+                const tick = () => {
+                    if (!this.playerVideo) return;
+                    this.waveformCurrentTime = video.currentTime;
+                    this.drawWaveform(video.currentTime);
+                    this._waveformRAF = requestAnimationFrame(tick);
+                };
+                this._waveformRAF = requestAnimationFrame(tick);
+            },
+
+            // ── Hit-test: find word index near a pixel X on the canvas ──
+            _hitTestWordTick(clientX) {
+                const canvas = this.$refs.waveformCanvas;
+                if (!canvas || !this.subtitlesOn || this.subtitleWords.length === 0) return null;
+                const rect = canvas.getBoundingClientRect();
+                const px = clientX - rect.left;
+                const W = rect.width;
+                const winStart = this.waveformWindowStart;
+                const winEnd = this.waveformWindowEnd;
+                const tolerance = 6; // pixels
+                for (let i = 0; i < this.subtitleWords.length; i++) {
+                    const w = this.subtitleWords[i];
+                    if (w.start < winStart || w.start > winEnd) continue;
+                    const tickX = ((w.start - winStart) / (winEnd - winStart)) * W;
+                    if (Math.abs(px - tickX) <= tolerance) return i;
+                }
+                return null;
+            },
+
+            _clickTimeFromEvent(event) {
+                const canvas = this.$refs.waveformCanvas;
+                if (!canvas) return 0;
+                const rect = canvas.getBoundingClientRect();
+                const ratio = (event.clientX - rect.left) / rect.width;
+                return this.waveformWindowStart + ratio * (this.waveformWindowEnd - this.waveformWindowStart);
+            },
+
+            onWaveformClick(event) {
+                console.log('[CLICK] popupMode=', this.popupMode);
+                // If a popup is open, close it
+                if (this.popupMode !== null) {
+                    this.popupMode = null;
+                    return;
+                }
+
+                // Speaker mode: range selection
+                if (this.speakerMode) {
+                    const clickTime = this._clickTimeFromEvent(event);
+                    if (!this.speakerSelStart) {
+                        this.speakerSelStart = clickTime;
+                        this.speakerSelEnd = null;
+                    } else if (!this.speakerSelEnd) {
+                        // Ensure start < end
+                        let s = this.speakerSelStart, e = clickTime;
+                        if (e < s) [s, e] = [e, s];
+                        this.speakerSelStart = s;
+                        this.speakerSelEnd = e;
+                        // Open speaker popup
+                        this.speakerSelectedName = null;
+                        this.speakerNewName = '';
+                        const rect = this.$refs.waveformCanvas.getBoundingClientRect();
+                        this.editPopupX = Math.min(event.clientX, window.innerWidth - 300);
+                        this.editPopupY = Math.max(10, rect.top - 320);
+                        this.popupMode = 'speaker';
+                    } else {
+                        // Reset and start new selection
+                        this.speakerSelStart = clickTime;
+                        this.speakerSelEnd = null;
+                    }
+                    return;
+                }
+
+                // Hit-test: did we click a word tick?
+                const wordIdx = this._hitTestWordTick(event.clientX);
+                console.log('[CLICK] hit-test wordIdx=', wordIdx);
+                if (wordIdx !== null) {
+                    this.openEditForm(wordIdx, event);
+                    console.log('[CLICK] after openEditForm, popupMode=', this.popupMode);
+                    return;
+                }
+
+                // Otherwise: seek
+                const video = this.$refs.videoPlayer;
+                if (!video || this.waveformDuration === 0) return;
+                const seekTime = this._clickTimeFromEvent(event);
+                video.currentTime = Math.max(0, Math.min(seekTime, this.waveformDuration));
+            },
+
+            // ── Speaker color helper ──
+            _speakerHue(name) {
+                if (!name) return 0;
+                let h = 0;
+                for (let i = 0; i < name.length; i++) h = (h + name.charCodeAt(i) * 37) % 360;
+                return h;
+            },
+
+            // ── Approved-file guard: wraps fetch, retries with ?force=true on 409 ──
+            async _guardedFetch(url, options) {
+                const res = await fetch(url, options);
+                if (res.status === 409) {
+                    const ok = confirm('This file is approved. Edit anyway?\nThis will revoke the approval.');
+                    if (!ok) return null; // user cancelled
+                    const sep = url.includes('?') ? '&' : '?';
+                    return fetch(url + sep + 'force=true', options);
+                }
+                return res;
+            },
+
+            // ── Apply speaker assignment to range ──
+            async applySpeakerAssign() {
+                if (!this.speakerSelectedName || this.speakerSelStart === null || this.speakerSelEnd === null) return;
+                const source = this.subtitleSource === 'ai' ? 'ai' : 'raw';
+                try {
+                    const res = await this._guardedFetch(
+                        `/api/exports/${this.playerVideo.id}/speakers`,
+                        {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                start: this.speakerSelStart,
+                                end: this.speakerSelEnd,
+                                speaker: this.speakerSelectedName,
+                                source: source,
+                            })
+                        }
+                    );
+                    if (res && res.ok) {
+                        const data = await res.json();
+                        // Update local data
+                        for (const w of this.subtitleWords) {
+                            if (w.start >= this.speakerSelStart - 0.005 && w.start <= this.speakerSelEnd + 0.005) {
+                                w.speaker = this.speakerSelectedName;
+                            }
+                        }
+                        console.log(`[SPEAKER] Assigned "${this.speakerSelectedName}" to ${data.updated_count} words`);
+                        // Sync proof status
+                        if (data.proof_status) {
+                            this.playerVideo.proof_status = data.proof_status;
+                            this.playerVideo.proof_edit_count = data.proof_edit_count;
+                        }
+                    }
+                } catch (e) { console.error('Speaker assign failed:', e); }
+                this.popupMode = null;
+                this.speakerSelStart = null;
+                this.speakerSelEnd = null;
+                this.speakerSelectedName = null;
+                this.speakerNewName = '';
+            },
+
+            onWaveformRightClick(event) {
+                if (!this.subtitlesOn) return;
+                this.popupMode = null;
+
+                const wordIdx = this._hitTestWordTick(event.clientX);
+                this.contextMenu = {
+                    x: Math.min(event.clientX, window.innerWidth - 180),
+                    y: Math.max(10, event.clientY - 50),
+                    wordIdx: wordIdx,
+                    clickTime: this._clickTimeFromEvent(event),
+                };
+                this.popupMode = 'context';
+            },
+
+
+
+            // ── Edit form ──
+            openEditForm(wordIdx, event) {
+                event.stopPropagation();
+                this.popupMode = null;
+                const video = this.$refs.videoPlayer;
+                if (video && !video.paused) video.pause();
+
+                const w = this.subtitleWords[wordIdx];
+                this.editingWordIdx = wordIdx;
+                this.editForm = {
+                    start: w.start,
+                    end: w.end,
+                    word: w.word,
+                    speaker: w.speaker || 'S1',
+                    type: w.type || 'word',
+                };
+                // Position: above click, clamped to viewport
+                const popupH = 280; // approx height of edit form
+                const popupW = 288; // w-72 = 18rem = 288px
+                this.editPopupX = Math.max(10, Math.min(event.clientX - popupW / 2, window.innerWidth - popupW - 10));
+                this.editPopupY = Math.max(10, event.clientY - popupH - 10);
+                this.popupMode = 'edit';
+            },
+
+            async saveEdit() {
+                const idx = this.editingWordIdx;
+                if (idx === null) return;
+                const w = this.subtitleWords[idx];
+                const source = this.subtitleSource === 'ai' ? 'ai' : 'raw';
+                try {
+                    const res = await this._guardedFetch(
+                        `/api/exports/${this.playerVideo.id}/words/${w.start}?source=${source}`,
+                        {
+                            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ start: this.editForm.start, end: this.editForm.end, word: this.editForm.word })
+                        }
+                    );
+                    if (res && res.ok) {
+                        const data = await res.json();
+                        // Update local word data
+                        w.start = this.editForm.start;
+                        w.end = this.editForm.end;
+                        w.word = this.editForm.word;
+                        this.subtitleWords.sort((a, b) => a.start - b.start);
+                        this._buildChunks(8);
+                        // Sync proof status
+                        if (data.proof_status) {
+                            this.playerVideo.proof_status = data.proof_status;
+                            this.playerVideo.proof_edit_count = data.proof_edit_count;
+                            const v = this.videos.find(v => v.id === this.playerVideo.id);
+                            if (v) { v.proof_status = data.proof_status; v.proof_edit_count = data.proof_edit_count; }
+                        }
+                        this.loadAnomalies();
+                    }
+                } catch (e) { console.error('Edit word failed:', e); }
+                this.popupMode = null;
+                this.editingWordIdx = null;
+            },
+
+            cancelEdit() {
+                this.popupMode = null;
+                this.editingWordIdx = null;
+            },
+
+            // ── Delete word ──
+            confirmDeleteWord() {
+                this.popupMode = null;
+                const idx = this.contextMenu.wordIdx;
+                if (idx === null) return;
+                const w = this.subtitleWords[idx];
+                if (!confirm(`Delete word "${w.word}" (${w.start.toFixed(2)}s)?`)) return;
+                this.deleteWord(w.start);
+            },
+
+            async deleteWord(wordStart) {
+                const video = this.$refs.videoPlayer;
+                if (video && !video.paused) video.pause();
+                const source = this.subtitleSource === 'ai' ? 'ai' : 'raw';
+                const url = `/api/exports/${this.playerVideo.id}/words/${wordStart}?source=${source}`;
+                console.log('[DELETE] url=', url, 'source=', source, 'start=', wordStart);
+                try {
+                    const res = await this._guardedFetch(url, { method: 'DELETE' });
+                    if (!res) return;
+                    const data = await res.json();
+                    console.log('[DELETE] status=', res.status, 'response=', data);
+                    if (res.ok) {
+                        const localIdx = this.subtitleWords.findIndex(w => Math.abs(w.start - wordStart) < 0.005);
+                        if (localIdx !== -1) this.subtitleWords.splice(localIdx, 1);
+                        this._buildChunks(8);
+                        // Sync proof status
+                        if (data.proof_status) {
+                            this.playerVideo.proof_status = data.proof_status;
+                            this.playerVideo.proof_edit_count = data.proof_edit_count;
+                            const v = this.videos.find(v => v.id === this.playerVideo.id);
+                            if (v) { v.proof_status = data.proof_status; v.proof_edit_count = data.proof_edit_count; }
+                        }
+                        this.loadAnomalies();
+                    }
+                } catch (e) { console.error('Delete word failed:', e); }
+            },
+
+            // ── Add word ──
+            openAddForm() {
+                const clickTime = this.contextMenu.clickTime;
+                this.popupMode = null;
+                const video = this.$refs.videoPlayer;
+                if (video && !video.paused) video.pause();
+
+                // Find nearest previous word's speaker
+                const prevWords = this.subtitleWords.filter(w => w.start <= clickTime);
+                const prevSpeaker = prevWords.length > 0 ? prevWords[prevWords.length - 1].speaker : 'S1';
+
+                this.addForm = {
+                    start: parseFloat(clickTime.toFixed(2)),
+                    end: parseFloat((clickTime + 0.5).toFixed(2)),
+                    word: '',
+                    speaker: prevSpeaker,
+                };
+                const popupW = 288;
+                const popupH = 240;
+                this.editPopupX = Math.max(10, Math.min(this.contextMenu.x - popupW / 2, window.innerWidth - popupW - 10));
+                this.editPopupY = Math.max(10, this.contextMenu.y - popupH - 10);
+                this.popupMode = 'add';
+            },
+
+            async saveAdd() {
+                if (!this.addForm.word.trim()) {
+                    alert('Word cannot be empty');
+                    return;
+                }
+                const source = this.subtitleSource === 'ai' ? 'ai' : 'raw';
+                try {
+                    const res = await this._guardedFetch(
+                        `/api/exports/${this.playerVideo.id}/words?source=${source}`,
+                        {
+                            method: 'POST', headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(this.addForm)
+                        }
+                    );
+                    if (res && res.ok) {
+                        const data = await res.json();
+                        this.subtitleWords.push({
+                            word: this.addForm.word,
+                            start: this.addForm.start,
+                            end: this.addForm.end,
+                            speaker: this.addForm.speaker,
+                            type: 'word',
+                        });
+                        this.subtitleWords.sort((a, b) => a.start - b.start);
+                        this._buildChunks(8);
+                        // Sync proof status
+                        if (data.proof_status) {
+                            this.playerVideo.proof_status = data.proof_status;
+                            this.playerVideo.proof_edit_count = data.proof_edit_count;
+                            const v = this.videos.find(v => v.id === this.playerVideo.id);
+                            if (v) { v.proof_status = data.proof_status; v.proof_edit_count = data.proof_edit_count; }
+                        }
+                        this.loadAnomalies();
+                    }
+                } catch (e) { console.error('Add word failed:', e); }
+                this.popupMode = null;
+            },
+
+            seekWaveform(event) {
+                const video = this.$refs.videoPlayer;
+                if (!video || this.waveformDuration === 0) return;
+                const seekTime = this._clickTimeFromEvent(event);
+                video.currentTime = Math.max(0, Math.min(seekTime, this.waveformDuration));
+            },
+
+            formatTimestamp(seconds) {
+                if (!seconds || seconds < 0) return '00:00.000';
+                const m = Math.floor(seconds / 60);
+                const s = seconds % 60;
+                return String(m).padStart(2, '0') + ':' + s.toFixed(3).padStart(6, '0');
+            },
+
+            // ── Anomaly detection ──
+            async loadAnomalies() {
+                if (!this.playerVideo) return;
+                const source = this.subtitleSource === 'ai' ? 'ai' : 'raw';
+                try {
+                    const res = await fetch(`/api/exports/${this.playerVideo.id}/anomalies?source=${source}`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        this.anomalies = data.anomalies;
+                        this.anomalyCounts = data.counts;
+                        this.anomalyIndex = -1;
+                    }
+                } catch (e) { console.error('Failed to load anomalies:', e); }
+            },
+
+            _filteredAnomalies() {
+                return this.anomalies.filter(a => {
+                    if (a.severity === 'error' && this.anomalyFilterError) return true;
+                    if (a.severity === 'attention' && this.anomalyFilterAttention) return true;
+                    return false;
+                });
+            },
+
+            anomalyNext() {
+                const filtered = this._filteredAnomalies();
+                if (filtered.length === 0) return;
+                // Find next anomaly index in filtered list
+                const currentTime = this.anomalyIndex >= 0 && this.anomalyIndex < this.anomalies.length
+                    ? this.anomalies[this.anomalyIndex].start : -1;
+                let nextIdx = filtered.findIndex(a => a.start > currentTime + 0.001);
+                if (nextIdx === -1) nextIdx = 0; // wrap around
+                const target = filtered[nextIdx];
+                this.anomalyIndex = this.anomalies.indexOf(target);
+                this._seekToAnomaly(target);
+            },
+
+            anomalyPrev() {
+                const filtered = this._filteredAnomalies();
+                if (filtered.length === 0) return;
+                const currentTime = this.anomalyIndex >= 0 && this.anomalyIndex < this.anomalies.length
+                    ? this.anomalies[this.anomalyIndex].start : Infinity;
+                let prevIdx = -1;
+                for (let i = filtered.length - 1; i >= 0; i--) {
+                    if (filtered[i].start < currentTime - 0.001) { prevIdx = i; break; }
+                }
+                if (prevIdx === -1) prevIdx = filtered.length - 1; // wrap around
+                const target = filtered[prevIdx];
+                this.anomalyIndex = this.anomalies.indexOf(target);
+                this._seekToAnomaly(target);
+            },
+
+            _seekToAnomaly(anomaly) {
+                const video = this.$refs.videoPlayer;
+                if (video) {
+                    video.currentTime = Math.max(0, anomaly.start - 0.3);
+                }
+            },
+
+            // ── Speaker navigation ──
+            _speakerFragments() {
+                // Build list of contiguous speaker fragments for speakerNavFilter
+                if (!this.speakerNavFilter) return [];
+                const fragments = [];
+                let cur = null;
+                for (let i = 0; i < this.subtitleWords.length; i++) {
+                    const w = this.subtitleWords[i];
+                    if (w.speaker === this.speakerNavFilter) {
+                        if (!cur) cur = { start: w.start, end: w.end, idx: i };
+                        else cur.end = w.end;
+                    } else {
+                        if (cur) { fragments.push(cur); cur = null; }
+                    }
+                }
+                if (cur) fragments.push(cur);
+                return fragments;
+            },
+
+            speakerNavNext() {
+                const frags = this._speakerFragments();
+                if (frags.length === 0) return;
+                const currentTime = this.speakerNavIndex >= 0 && this.speakerNavIndex < frags.length
+                    ? frags[this.speakerNavIndex].start : -1;
+                let nextIdx = frags.findIndex(f => f.start > currentTime + 0.001);
+                if (nextIdx === -1) nextIdx = 0;
+                this.speakerNavIndex = nextIdx;
+                const video = this.$refs.videoPlayer;
+                if (video) video.currentTime = Math.max(0, frags[nextIdx].start - 0.2);
+            },
+
+            async applySpeakerRename() {
+                const oldName = this.speakerNavFilter;
+                const newName = this.speakerRenameNewName.trim();
+                if (!oldName || !newName || oldName === newName) return;
+                try {
+                    const res = await this._guardedFetch(`/api/exports/${this.playerVideo.id}/speakers/rename`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ old_name: oldName, new_name: newName, source: this.subtitleSource })
+                    });
+                    if (res && res.ok) {
+                        const data = await res.json();
+                        // Update local words
+                        for (const w of this.subtitleWords) {
+                            if (w.speaker === oldName) w.speaker = newName;
+                        }
+                        this.speakerNavFilter = newName;
+                        this.speakerRenaming = false;
+                        if (data.proof_status) this.playerVideo.proof_status = data.proof_status;
+                        if (data.proof_edit_count != null) this.playerVideo.proof_edit_count = data.proof_edit_count;
+                    }
+                } catch (e) { console.error('Rename failed', e); }
+            },
+
+            speakerNavPrev() {
+                const frags = this._speakerFragments();
+                if (frags.length === 0) return;
+                const currentTime = this.speakerNavIndex >= 0 && this.speakerNavIndex < frags.length
+                    ? frags[this.speakerNavIndex].start : Infinity;
+                let prevIdx = -1;
+                for (let i = frags.length - 1; i >= 0; i--) {
+                    if (frags[i].start < currentTime - 0.001) { prevIdx = i; break; }
+                }
+                if (prevIdx === -1) prevIdx = frags.length - 1;
+                this.speakerNavIndex = prevIdx;
+                const video = this.$refs.videoPlayer;
+                if (video) video.currentTime = Math.max(0, frags[prevIdx].start - 0.2);
+            }
+        };
+    }
+</script>
+{% endblock %}

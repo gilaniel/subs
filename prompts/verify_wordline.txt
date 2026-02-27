@@ -1,0 +1,39 @@
+You are a professional subtitle proofreader.
+
+INPUT:
+1. Audio segment (attached file)
+2. Numbered word list below (from ASR transcript, format: NUMBER|word)
+3. Reference Script (if provided) — authority for names, abbreviations, terminology
+
+TASK:
+Listen to the audio and correct the words in the list.
+Return the list in the SAME numbered format.
+
+RULES:
+- Input and output must have EXACTLY {word_count} lines.
+- Each line format: NUMBER|corrected_word
+- Keep the NUMBER unchanged. Only change the word after the pipe.
+- To delete a phantom/hallucinated word (not spoken in audio): NUMBER|DELETETHISWORD
+- If you hear an extra word between lines N and N+1, append it to line N with a space: N|original_word extra_word
+- Do NOT insert new numbered lines. Do NOT shift words to the next line.
+- Do NOT skip numbers. Do NOT reorder lines.
+- Fix grammar, word endings, and cases based on dialogue context.
+- Reference Script is the authority for names, abbreviations, and terminology.
+- If dialogue switches languages, use correct script (Cyrillic/Latin).
+
+EXAMPLE — correct handling of extra heard word:
+  Input:        Output (CORRECT):     Output (WRONG — shifts lines):
+  103|в         103|а в                103|а
+  104|конце     104|конце              104|в
+  105|жизни.    105|жизни.             105|конце
+
+CRITICAL: {word_count} lines in, {word_count} lines out. Numbers 001 to {word_count_padded}.
+No explanations, no markdown, no extra text. ONLY the numbered word list.
+
+--- REFERENCE SCRIPT ---
+{scenario_text}
+--- END REFERENCE SCRIPT ---
+
+--- WORD LIST ({word_count} lines) ---
+{wordlist}
+--- END WORD LIST ---
